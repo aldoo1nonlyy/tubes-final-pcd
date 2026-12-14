@@ -1,0 +1,289 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper, top=2.2cm, bottom=2.2cm, left=2.2cm, right=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+% ============================================================================
+% KONFIGURASI WARNA, BAHASA LABEL & HEADER/FOOTER
+% ============================================================================
+\definecolor{PrimaryBlue}{HTML}{1E3A8A}
+\definecolor{AccentBlue}{HTML}{2563EB}
+\definecolor{SoftBg}{HTML}{EFF6FF}
+\definecolor{SlateText}{HTML}{334155}
+\definecolor{BorderGray}{HTML}{CBD5E1}
+
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+\renewcommand{\contentsname}{Daftar Isi}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\titleformat{\section}
+  {\large\bfseries\color{PrimaryBlue}}
+  {\thesection.}{0.5em}{}
+  [\vspace{-4pt}\color{BorderGray}\rule{\textwidth}{0.6pt}]
+
+\titleformat{\subsection}
+  {\normalsize\bfseries\color{SlateText}}
+  {\thesubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateText} Kelompok 8 (ITS) --- Rancangan Pipeline Kemacetan Drone (VisDrone)}
+\fancyhead[R]{\small\color{SlateText} Tugas Pengolahan Citra Digital}
+\fancyfoot[C]{\small\color{SlateText} Halaman \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\hypersetup{
+  pdftitle={Rancangan Alur Sistem Deteksi dan Analisis Kemacetan Lalu Lintas dari Drone},
+  pdfauthor={Kelompok 8 - ITS},
+  colorlinks=true,
+  linkcolor=PrimaryBlue,
+  urlcolor=AccentBlue
+}
+
+% ============================================================================
+% DOKUMEN UTAMA
+% ============================================================================
+\begin{document}
+
+% Header Judul
+\begin{tcolorbox}[colback=SoftBg, colframe=PrimaryBlue, boxrule=1.2pt, arc=4pt, left=10pt, right=10pt, top=10pt, bottom=10pt]
+  {\Large\bfseries\color{PrimaryBlue} Rancangan Alur Sistem (\textit{End-to-End Pipeline}): Deteksi dan Analisis Kemacetan Lalu Lintas dari Citra/Video Drone}\\[6pt]
+  {\small\color{SlateText}
+    \textbf{Tim Penyusun:} Kelompok 8 --- Sistem Transportasi Cerdas (\textit{Intelligent Transportation Systems} / ITS)\\
+    \textbf{Dataset Lokal:} \texttt{VisDrone\_Dataset/} (\href{https://www.kaggle.com/datasets/banuprasadb/visdrone-dataset}{Kaggle: \texttt{banuprasadb/visdrone-dataset}})\\
+    \textbf{Fokus Utama:} Klasifikasi status lalu lintas (\textbf{Lancar}, \textbf{Padat Merayap}, atau \textbf{Macet}), bukan sekadar penghitungan jumlah kendaraan.
+  }
+\end{tcolorbox}
+
+\vspace{4pt}
+
+% Ringkasan Eksekutif 5 Langkah
+\begin{tcolorbox}[colback=white, colframe=BorderGray, boxrule=0.8pt, arc=3pt, title={\small\bfseries\color{white} Gambaran Alur Kerja Sistem (5 Tahap Utama)}, colbacktitle=PrimaryBlue]
+\small
+\begin{enumerate}[leftmargin=1.4em, itemsep=2pt, topsep=2pt]
+  \item \textbf{Input \& Filter Data:} Membaca \texttt{VisDrone\_Dataset} berformat YOLO 10 kelas $\rightarrow$ mempertahankan \textbf{7 kelas kendaraan bermotor} (\texttt{ID 3--9}) dan membuang kelas pejalan kaki/sepeda (\texttt{ID 0--2}).
+  \item \textbf{Preprocessing \& Augmentasi:} Membersihkan label anomali (tinggi \texttt{0.0}), memetakan ulang ID ke \texttt{0--6}, mempertahankan foto tanpa kendaraan sebagai \textit{background}, menggunakan resolusi \texttt{1280$\times$1280} + \textit{Tiling/SAHI} untuk objek kecil, dan memberi augmentasi aman drone.
+  \item \textbf{Pelatihan Model Deteksi:} Melatih \textbf{YOLOv11-P2} (penambahan \textit{head} P2 untuk objek mini) dengan \texttt{max\_det=1000} (opsional ditambah \textbf{ByteTrack / BoT-SORT} untuk video).
+  \item \textbf{Analisis Kemacetan (Inti Topik):} Memfilter kendaraan di dalam \textbf{ROI badan jalan}, menghitung \textbf{ROR} (\% luas jalan tertutup), kepadatan, jarak antar-mobil ($d_{\text{norm}}$), serta kecepatan (jika video) untuk menentukan status \textbf{Lancar}, \textbf{Padat Merayap}, atau \textbf{Macet}.
+  \item \textbf{Visualisasi Output \& Evaluasi:} Menampilkan batas ROI, kotak deteksi, \textit{heatmap}, dan panel status di layar, lalu menguji kinerja detektor (\texttt{Precision}, \texttt{Recall}, \texttt{mAP}, $AP_{\text{small}}$, \texttt{FPS}) serta akurasi status kemacetan (\texttt{Confusion Matrix}, \texttt{Accuracy}, \texttt{Macro F1-Score}).
+\end{enumerate}
+\end{tcolorbox}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.98\linewidth, height=0.80\textheight, keepaspectratio]{pipeline_kemacetan_kelompok8.png}
+  \caption{Diagram alur \textit{end-to-end pipeline} Kelompok 8 untuk deteksi dan klasifikasi kemacetan lalu lintas dari drone pada \texttt{VisDrone\_Dataset}.}
+  \label{fig:pipeline}
+\end{figure}
+
+% ============================================================================
+% TAHAP 1
+% ============================================================================
+\section{Pemahaman Data dan \textit{Class Filtering} (\texttt{VisDrone\_Dataset})}
+
+\subsection{Struktur Aktual Dataset di Workspace}
+Hasil pemeriksaan langsung pada folder \texttt{VisDrone\_Dataset/} menunjukkan bahwa data sudah dikemas dalam format \textbf{YOLO 10 kelas} melalui berkas konfigurasi \texttt{visdrone.yaml}, di mana kategori mentah \textit{ignored regions} dan \textit{others} telah dibuang sebelumnya. Rincian jumlah berkas dan kotak objek per partisi tercantum pada Tabel~\ref{tab:struktur_dataset}.
+
+\begin{table}[H]
+\centering
+\caption{Struktur dan statistik aktual partisi \texttt{VisDrone\_Dataset} di workspace.}
+\label{tab:struktur_dataset}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l r r r c L@{}}
+\toprule
+\textbf{Folder Partisi} & \textbf{Foto} & \textbf{Total Kotak} & \textbf{Kendaraan} & \textbf{Maks} & \textbf{Resolusi Sampel} \\
+\midrule
+\texttt{VisDrone2019-DET-train} & 6.471 & 343.205 & 226.329 & 364 & $1360\times765$, $960\times540$ \\
+\texttt{VisDrone2019-DET-val} & 548 & 38.759 & 23.503 & 160 & $960\times540$, $1360\times765$, $1920\times1080$ \\
+\texttt{VisDrone2019-DET-test-dev} & 1.610 & 75.102 & 46.418 & 196 & $1360\times765$, $1920\times1080$, $960\times540$ \\
+\texttt{VisDrone2019-DET-test-challenge} & 1.580 & \textit{(tanpa label)} & --- & --- & $1360\times765$, $960\times540$, $1920\times1080$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Ciri Khas Citra Drone yang Terbukti dari Data}
+\begin{itemize}[leftmargin=1.4em, itemsep=2pt]
+  \item \textbf{Dominasi Objek Sangat Kecil (\textit{Tiny Objects}):} Sebanyak \textbf{62,2\%} kotak kendaraan di \texttt{train} (140.723 kotak), \textbf{56,8\%} di \texttt{val}, dan \textbf{63,8\%} di \texttt{test-dev} memiliki ukuran normalisasi sangat kecil ($\text{lebar} < 0{,}025$ atau $\text{tinggi} < 0{,}03$).
+  \item \textbf{Kepadatan Tinggi:} Satu foto \texttt{train} dapat memuat hingga \textbf{364 kendaraan} (902 objek total jika digabung pejalan kaki), melampaui batas deteksi bawaan YOLO (\texttt{max\_det=300}).
+  \item \textbf{Sudut Pandang \& Kondisi Beragam:} Sudut kamera bervariasi dari tegak lurus hingga miring (\textit{oblique}), disertai kondisi siang terik, bayangan bangunan, malam hari, serta oklusi antar-kendaraan.
+\end{itemize}
+
+\subsection{Strategi \textit{Class Filtering} (10 Kelas $\rightarrow$ 7 Kelas Kendaraan)}
+Setiap baris file \texttt{labels/*.txt} berformat \texttt{<id\_kelas> <x\_tengah> <y\_tengah> <lebar> <tinggi>} ternormalisasi $[0, 1]$. Pada data \texttt{train}, terdapat \textbf{116.876 objek ($\approx 34\%$)} berupa pejalan kaki dan sepeda yang tidak membentuk antrean kendaraan bermotor di jalan raya, sehingga disaring sesuai Tabel~\ref{tab:class_filtering}.
+
+\begin{table}[H]
+\centering
+\caption{Pemetaan penyaringan kelas (\textit{class filtering}) dari \texttt{visdrone.yaml} untuk analisis kemacetan.}
+\label{tab:class_filtering}
+\small
+\begin{tabularx}{\textwidth}{@{}c l r c c L@{}}
+\toprule
+\textbf{ID Asli} & \textbf{Nama Kelas} & \textbf{Jml. Train} & \textbf{Keputusan} & \textbf{ID Baru} & \textbf{Justifikasi ITS} \\
+\midrule
+\texttt{0} & \texttt{pedestrian} & 79.337 & Dibuang & --- & Pejalan kaki di trotoar/penyeberangan. \\
+\texttt{1} & \texttt{people} & 27.059 & Dibuang & --- & Orang duduk/berkumpul di pinggir jalan. \\
+\texttt{2} & \texttt{bicycle} & 10.480 & Dibuang & --- & Sepeda kayuh sering berada di bahu jalan. \\
+\texttt{3} & \texttt{car} & 144.867 & \textbf{Dipakai} & \texttt{0} & Kendaraan utama pengisi badan jalan. \\
+\texttt{4} & \texttt{van} & 24.956 & \textbf{Dipakai} & \texttt{1} & Kendaraan sedang pengisi ruang lajur. \\
+\texttt{5} & \texttt{truck} & 12.875 & \textbf{Dipakai} & \texttt{2} & Kendaraan berat berkecepatan rendah. \\
+\texttt{6} & \texttt{tricycle} & 4.812 & \textbf{Dipakai} & \texttt{3} & Roda tiga terbuka di lalu lintas perkotaan. \\
+\texttt{7} & \texttt{awning-tricycle} & 3.246 & \textbf{Dipakai} & \texttt{4} & Roda tiga beratap pengisi lajur padat. \\
+\texttt{8} & \texttt{bus} & 5.926 & \textbf{Dipakai} & \texttt{5} & Angkutan massal (setara 2--3 mobil). \\
+\texttt{9} & \texttt{motor} & 29.647 & \textbf{Dipakai} & \texttt{6} & Sepeda motor sangat padat di celah antrean. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% TAHAP 2
+% ============================================================================
+\section{\textit{Preprocessing} dan Augmentasi Data}
+
+\subsection{Pembersihan Label dan Penanganan Anomali}
+\begin{enumerate}[leftmargin=1.4em, itemsep=3pt]
+  \item \textbf{Penyaringan Kelas \& Pemetaan Ulang ID:} Hapus baris kelas \texttt{0, 1, 2}, lalu ubah ID \texttt{3--9} menjadi \texttt{0--6} dan buat berkas konfigurasi baru \texttt{visdrone\_kemacetan.yaml} (\texttt{nc: 7}).
+  \item \textbf{Penghapusan Kotak Cacat:} Pada berkas \texttt{train/labels/9999985\_00000\_d\_0000020.txt} baris 11 ditemukan baris anomali (\texttt{3 0.437857 0.150476 0.002857 0.000000}) dengan tinggi \texttt{0.000000}. Kotak dengan $\text{lebar} \le 0$, $\text{tinggi} \le 0$, koordinat di luar $[0, 1]$, atau luas $< 4\times4$ piksel dibersihkan agar proses latih stabil.
+  \item \textbf{Penanganan Foto Tanpa Kendaraan:} Setelah penyaringan, terdapat \textbf{176 foto di \texttt{train}}, \textbf{5 di \texttt{val}}, dan \textbf{31 di \texttt{test-dev}} dengan 0 kendaraan. Berkas \texttt{.txt} kosong tetap dipertahankan sebagai \textit{background samples} agar model tidak salah mengira pejalan kaki atau bayangan sebagai kendaraan.
+\end{enumerate}
+
+\subsection{Pembagian Data, Objek Kecil, dan Augmentasi}
+\begin{itemize}[leftmargin=1.4em, itemsep=3pt]
+  \item \textbf{Pembagian Data:} Mengikuti partisi bawaan \texttt{train} (6.471), \texttt{val} (548), dan \texttt{test-dev} (1.610) sebagai data uji akhir terukur. Sekitar 300--500 foto representatif dari \texttt{val}/\texttt{test-dev} diberi label manual status jalan (\textit{Lancar}, \textit{Padat Merayap}, \textit{Macet}) untuk menguji Tahap~4.
+  \item \textbf{Penanganan Objek Kecil:} Pelatihan menggunakan resolusi \texttt{1280$\times$1280} agar motor/mobil mini tetap tajam. Saat pelatihan/inferensi pada citra beresolusi besar, diterapkan \textbf{\textit{Image Tiling} \& SAHI} (irisan $640\times640$, \textit{overlap} 20\%, digabung kembali dengan \textit{Non-Maximum Suppression}/NMS).
+  \item \textbf{Augmentasi Aman Drone:} Menggunakan \textit{Mosaic} (dimatikan 15 epoch terakhir), \textit{Random Scaling} (simulasi ketinggian drone), \textit{HSV Color Jitter} (variasi cahaya/bayangan), \textit{Horizontal Flip}, serta \textit{Copy-Paste} ringan untuk kelas minoritas (\texttt{awning-tricycle}, \texttt{tricycle}, \texttt{bus}). \textbf{Dihindari:} \textit{Vertical Flip} (membuat kendaraan terbalik melawan gravitasi) dan rotasi ekstrem.
+\end{itemize}
+
+% ============================================================================
+% TAHAP 3
+% ============================================================================
+\section{Pemodelan Deteksi Kendaraan dan Pelacakan Video}
+
+\subsection{Pemilihan Arsitektur: YOLOv11-P2 / YOLOv8-P2}
+Model utama yang dipilih adalah \textbf{YOLOv11-P2} (penambahan \textit{P2 Detection Head} pada \textit{stride} 4), yang menghasilkan peta fitur 2$\times$ lebih tajam daripada detektor standar (P3--P5) sehingga sangat cocok untuk $\approx 60\%$ objek kecil pada \texttt{VisDrone\_Dataset}.
+
+\begin{table}[H]
+\centering
+\caption{Perbandingan arsitektur model deteksi objek untuk citra drone VisDrone.}
+\label{tab:model_comparison}
+\small
+\begin{tabularx}{\textwidth}{@{}l L L c@{}}
+\toprule
+\textbf{Model Kandidat} & \textbf{Kelebihan} & \textbf{Kekurangan} & \textbf{Status} \\
+\midrule
+\textbf{YOLOv11-P2 / YOLOv8-P2} & Akurasi objek kecil ($AP_{\text{small}}$) tinggi dan tetap cepat (\textit{real-time}). & Membutuhkan VRAM $\approx 15\text{--}20\%$ lebih besar dari YOLO standar. & \textbf{Utama} \\
+YOLO Standar (P3--P5) & Paling ringan dan FPS sangat tinggi. & Sering melewatkan motor dan mobil di kejauhan. & Pembanding \\
+RT-DETR & Bebas NMS pada antrean sangat rapat. & Butuh memori GPU besar dan waktu latih lebih lama. & Alternatif \\
+Faster R-CNN & Ketepatan posisi kotak tinggi. & Kecepatan lambat (FPS rendah), kurang cocok \textit{real-time}. & Kurang cocok \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Alur Pelatihan dan Skenario Video}
+\begin{itemize}[leftmargin=1.4em, itemsep=2pt]
+  \item \textbf{Pelatihan:} Memanfaatkan \textit{transfer learning} dari bobot pralatih COCO, fungsi kerugian \textbf{CIoU + DFL} (ketajaman kotak) dan \textbf{BCE} (klasifikasi 7 kelas), resolusi \texttt{imgsz=1280}, \texttt{epochs=100--120}, dan \textbf{\texttt{max\_det=1000}} (wajib dinaikkan dari bawaan 300 karena ada foto dengan 364 kendaraan).
+  \item \textbf{Opsional Video (\textit{VisDrone-VID}):} Jika input berupa aliran video, hasil deteksi disambungkan ke pelacak \textbf{ByteTrack} (menjaga ID saat oklusi padat) atau \textbf{BoT-SORT} (mengoreksi goyangan kamera drone akibat angin sebelum menghitung kecepatan kendaraan).
+\end{itemize}
+
+% ============================================================================
+% TAHAP 4
+% ============================================================================
+\section{Logika Analisis Kemacetan (\textit{Congestion Estimation})}
+
+Tahap ini mengubah daftar kotak kendaraan hasil deteksi menjadi klasifikasi status lalu lintas melalui lima langkah berurutan:
+
+\begin{enumerate}[leftmargin=1.4em, itemsep=3pt]
+  \item \textbf{Penetapan Area Badan Jalan (\textit{Region of Interest} / ROI):} Menandai poligon badan jalan aktif. Hanya kendaraan yang titik bawah-tengahnya berada di dalam ROI yang dihitung, sehingga kendaraan yang parkir di luar badan jalan tidak memicu status macet palsu.
+  \item \textbf{Perhitungan \textit{Road Occupancy Ratio} (ROR):} Mengukur persentase luas badan jalan yang tertutup oleh gabungan (\textit{union}) kotak kendaraan di dalam ROI agar tumpukan kotak tidak terhitung ganda:
+  \[
+    \text{ROR} = \frac{\text{Luas Gabungan Kotak Kendaraan di Dalam ROI}}{\text{Luas Total Poligon ROI}} \times 100\%
+  \]
+  \item \textbf{Kepadatan \& Jarak Antar-Kendaraan ($d_{\text{norm}}$):} Menghitung kepadatan berbobot sesuai jenis kendaraan serta jarak rata-rata tiap kendaraan ke tetangga terdekatnya, lalu dinormalisasi terhadap panjang rata-rata kendaraan lokal agar invarian terhadap perubahan ketinggian terbang drone.
+  \item \textbf{Estimasi Kecepatan Relatif \& \textit{Dwell Time} (Khusus Video):} Menghitung laju perpindahan kendaraan per detik relatif terhadap panjang bodinya ($v_{\text{rel}}$) dan rasio kendaraan berhenti untuk membedakan jalan ramai-lancar vs macet total.
+  \item \textbf{Aturan Klasifikasi Status Kemacetan:} Menggabungkan ROR, $d_{\text{norm}}$, dan indikator video (jika ada) sesuai Tabel~\ref{tab:threshold_kemacetan}. Bila di dalam ROI hanya terdapat 0--2 kendaraan atau $\text{ROR} < 8\%$, sistem otomatis menetapkan status \textbf{Lancar}.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Ambang batas penentuan status kemacetan pada sistem Kelompok 8.}
+\label{tab:threshold_kemacetan}
+\small
+\begin{tabularx}{\textwidth}{@{}l c c c L@{}}
+\toprule
+\textbf{Status Kemacetan} & \textbf{ROR (\%)} & \textbf{Jarak ($d_{\text{norm}}$)} & \textbf{Berhenti (Video)} & \textbf{Kondisi Lalu Lintas} \\
+\midrule
+\textbf{Lancar} & $< 20\%$ & $> 2{,}4$ (renggang) & $< 15\%$ & Arus mengalir bebas, jarak antar-kendaraan luas. \\
+\textbf{Padat Merayap} & $20\%\text{--}42\%$ & $1{,}45\text{--}2{,}4$ & $15\%\text{--}55\%$ & Volume tinggi, laju melambat dan antrean tersendat. \\
+\textbf{Macet} & $> 42\%$ & $< 1{,}45$ (sangat rapat) & $> 55\%$ & Jalan jenuh, kendaraan berimpitan dan tertahan lama. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% TAHAP 5
+% ============================================================================
+\section{Visualisasi Hasil (\textit{Output} Sistem)}
+
+Hasil pemrosesan ditampilkan pada layar operator melalui empat lapisan visual terpadu:
+\begin{itemize}[leftmargin=1.4em, itemsep=2pt]
+  \item \textbf{Overlay Batas ROI:} Poligon biru muda menandai area badan jalan aktif (kendaraan di luar area ditandai abu-abu/diabaikan).
+  \item \textbf{Kotak Kendaraan \& Graf Kedekatan:} Kotak deteksi berlabel kelas beserta garis tipis penghubung antar-kendaraan yang jaraknya sangat rapat.
+  \item \textbf{\textit{Heatmap} Kepadatan:} Peta panas berwarna merah-kuning di atas permukaan jalan untuk menyoroti titik penumpukan utama (\textit{bottleneck}).
+  \item \textbf{Panel Indikator Status:} Menampilkan label status (\textbf{Hijau: \texttt{LANCAR}}, \textbf{Kuning: \texttt{PADAT MERAYAP}}, \textbf{Merah: \texttt{MACET}}), persentase \textbf{ROR}, rincian jumlah kendaraan per kelas, dan kecepatan proses (\textbf{FPS}).
+\end{itemize}
+
+% ============================================================================
+% TAHAP 6
+% ============================================================================
+\section{Evaluasi Kinerja Model dan Sistem}
+
+\subsection{Metrik Pengujian Dua Tahap}
+Kinerja dievaluasi pada tingkat komponen detektor kendaraan dan tingkat sistem klasifikasi kemacetan sebagaimana dirangkum pada Tabel~\ref{tab:metrik_evaluasi}.
+
+\begin{table}[H]
+\centering
+\caption{Rangkuman metrik evaluasi kinerja model deteksi dan sistem klasifikasi kemacetan.}
+\label{tab:metrik_evaluasi}
+\small
+\begin{tabularx}{\textwidth}{@{}l l L@{}}
+\toprule
+\textbf{Tahap Uji} & \textbf{Metrik Evaluasi} & \textbf{Fungsi Pengukuran} \\
+\midrule
+Deteksi Objek & \texttt{Precision}, \texttt{Recall}, \texttt{F1-Score} & Mengukur keseimbangan ketepatan deteksi (anti bayangan palsu) dan kelengkapan objek ditemukan. \\
+Deteksi Objek & \texttt{mAP@0.5} \& \texttt{mAP@0.5:0.95} & Mengukur akurasi posisi serta ketepatan ukuran kotak untuk akurasi perhitungan ROR. \\
+Deteksi Kecil & $AP_{\text{small}}$ & Mengukur akurasi khusus objek $< 32\times32$ piksel ($\approx 60\%$ kendaraan pada data VisDrone). \\
+Kecepatan & \texttt{FPS} \& \textit{Latency} (ms) & Menguji kelayakan pemantauan \textit{real-time} ($\ge 25\text{--}30$ FPS tanpa SAHI). \\
+Status Kemacetan & \textit{Confusion Matrix} ($3\times3$) & Memetakan ketepatan prediksi terhadap label asli dan mendeteksi kesalahan fatal antar-kelas. \\
+Status Kemacetan & \texttt{Accuracy} \& \texttt{Macro F1-Score} & Mengukur akurasi total dan rata-rata seimbang ketiga kelas status kemacetan. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Analisis Tantangan Nyata dan Solusinya}
+\begin{enumerate}[leftmargin=1.4em, itemsep=2pt]
+  \item \textbf{Ketimpangan Kelas pada \texttt{VisDrone\_Dataset}:} Jumlah \texttt{car} mencapai 144.867 di \texttt{train}, sedangkan \texttt{awning-tricycle} hanya 3.246 dan \texttt{bus} 5.926. \textit{Mitigasi:} Terapkan augmentasi \textit{Copy-Paste} ringan pada kelas minoritas serta gunakan ROR berbasis luas gabungan kotak.
+  \item \textbf{Oklusi Antar-Kendaraan Berat:} Truk dan bus menutupi motor saat antrean padat. \textit{Mitigasi:} Longgarkan ambang batas NMS (\texttt{iou=0.55}) dan aktifkan \textbf{ByteTrack} pada video.
+  \item \textbf{Perubahan Ketinggian Drone:} Skala piksel berubah dinamis saat drone naik atau turun. \textit{Mitigasi:} Pakai jarak ternormalisasi $d_{\text{norm}}$ dan kecepatan relatif $v_{\text{rel}}$ terhadap panjang kendaraan lokal.
+  \item \textbf{Kondisi Malam dan Bayangan Gedung:} \textit{Mitigasi:} Berikan augmentasi \textit{HSV Color Jitter} selama pelatihan dan gunakan \textit{head} P2 agar model fokus pada struktur bodi kendaraan.
+\end{enumerate}
+
+\end{document}

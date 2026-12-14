@@ -1,0 +1,79 @@
+%% Pipeline Sederhana & Terverifikasi VisDrone_Dataset - Kelompok 8
+%% Topik: Deteksi & Analisis Kemacetan Lalu Lintas dari Drone
+
+flowchart TD
+    %% 1. DATA INPUT & FILTERING
+    subgraph S1["1. Data Input & Filtering"]
+        direction TB
+        A["Input VisDrone_Dataset (Format YOLO 10 Kelas: Train 6.471, Val 548, Test-Dev 1.610)"]
+        B["Filter Kelas: Pakai 7 Kendaraan (ID 3-9: car sampai motor) dan Buang Non-Kendaraan (ID 0-2)"]
+        A --> B
+    end
+
+    %% 2. PREPROCESSING
+    subgraph S2["2. Preprocessing"]
+        direction TB
+        C["Bersihkan Label (Buang Kotak Tinggi 0 / Noise, Remap ID 3-9 ke 0-6, Simpan Background Kosong)"]
+        D["Atasi Objek Kecil (~62% Data): Resolusi 1280x1280 + Potong Gambar (Tiling/SAHI) dan Augmentasi Aman"]
+        C --> D
+    end
+
+    B --> C
+
+    %% 3. OBJECT DETECTION MODEL
+    subgraph S3["3. Object Detection Model"]
+        direction TB
+        E["Latih & Jalankan YOLOv11-P2 (Head P2 Peka Objek Kecil, max_det 1000 karena maks 364 mobil/foto)"]
+        F["Opsional Video: Lacak Kendaraan dengan ByteTrack / BoT-SORT (Catat ID dan Gerak)"]
+        E --> F
+    end
+
+    D --> E
+
+    %% 4. CONGESTION ANALYSIS ENGINE
+    subgraph S4["4. Congestion Analysis Engine"]
+        direction TB
+        G["Tandai Area Badan Jalan / ROI (Abaikan Kendaraan yang Parkir)"]
+        H["Hitung ROR (% Jalan Tertutup), Kepadatan, Jarak Antar-Mobil (+ Kecepatan jika Video)"]
+        I1["LANCAR (ROR di bawah 20%, Jarak Renggang)"]
+        I2["PADAT MERAYAP (ROR 20% - 42%, Melambat)"]
+        I3["MACET (ROR di atas 42%, Berimpitan / Berhenti)"]
+
+        G --> H
+        H --> I1
+        H --> I2
+        H --> I3
+    end
+
+    F --> G
+
+    %% 5. OUTPUT & EVALUATION
+    subgraph S5["5. Output & Evaluation"]
+        direction TB
+        J["Visualisasi Hasil: Garis ROI, Kotak Kendaraan, Heatmap Kepadatan dan Panel Status"]
+        K["Evaluasi Kinerja: Deteksi (Precision, Recall, mAP, AP_small, FPS) dan Kemacetan (Confusion Matrix, Macro F1)"]
+        J --> K
+    end
+
+    I1 --> J
+    I2 --> J
+    I3 --> J
+
+    %% STYLING SEDERHANA & JELAS
+    classDef inputNode fill:#E3F2FD,stroke:#1565C0,stroke-width:1.5px,color:#0D47A1;
+    classDef prepNode fill:#E8F5E9,stroke:#2E7D32,stroke-width:1.5px,color:#1B5E20;
+    classDef modelNode fill:#FFF3E0,stroke:#EF6C00,stroke-width:1.5px,color:#E65100;
+    classDef engineNode fill:#F3E5F5,stroke:#6A1B9A,stroke-width:1.5px,color:#4A148C;
+    classDef outNode fill:#ECEFF1,stroke:#37474F,stroke-width:1.5px,color:#263238;
+    classDef statusLancar fill:#C8E6C9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20;
+    classDef statusPadat fill:#FFE082,stroke:#F57F17,stroke-width:2px,color:#E65100;
+    classDef statusMacet fill:#FFCDD2,stroke:#C62828,stroke-width:2px,color:#B71C1C;
+
+    class A,B inputNode;
+    class C,D prepNode;
+    class E,F modelNode;
+    class G,H engineNode;
+    class I1 statusLancar;
+    class I2 statusPadat;
+    class I3 statusMacet;
+    class J,K outNode;

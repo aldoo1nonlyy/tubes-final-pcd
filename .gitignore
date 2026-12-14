@@ -1,0 +1,21 @@
+# Dataset mentah lokal (~2.16 GB, unduh terpisah dari Kaggle)
+VisDrone_Dataset/
+*.zip
+
+# File sementara kompilasi LaTeX
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Python & IDE
+__pycache__/
+*.pyc
+.venv/
+venv/
+.vscode/
+.DS_Store
+Thumbs.db
